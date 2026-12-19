@@ -6,7 +6,7 @@ Handy recognizes a sign after seeing it twice, by matching hand-landmark embeddi
 |---|---|
 | Pose hold for failed hand detections | 5-way 1-shot accuracy **44.1% → 52.7%** |
 | DBA prototype per sign | **4.6× faster** matching at 80 signs |
-| Batched Soft-DTW training loss | **197× faster** than the per-pair loss; an epoch takes 67 s instead of 51 min |
+| Batched Soft-DTW training loss | Training epoch **51 min → 67 s**; the loss alone runs over 150× faster than the per-pair loop |
 | L2-normalized embeddings with Soft-DTW fine-tuning | 10-way 5-shot on unseen signs **67.1% → 76.1%** |
 | Per-user threshold calibration | Continuous-signing WER **279.8% → 83.1%**, no hand tuning |
 

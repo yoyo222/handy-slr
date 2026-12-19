@@ -15,17 +15,16 @@ Most sign recognition models have a fixed vocabulary, so adding a word means col
 
 ## Results
 
-I evaluated the pipeline as a few-shot problem on WLASL, using classes the model never saw in training, and fixed it one measured change at a time:
+Measured on WLASL signs held out from training (class-disjoint split), as top-1 accuracy over 1,000 episodes. Chance is 20% for 5-way and 10% for 10-way.
 
-| Change | Effect |
-|---|---|
-| Pose hold for failed hand detections | 5-way 1-shot accuracy **44.1% → 52.7%** |
-| One DBA prototype per sign | **4.6× faster** matching at 80 signs |
-| Batched Soft-DTW training loss | **197× faster** than the per-pair loss |
-| L2-normalized embeddings + Soft-DTW fine-tuning | 10-way 5-shot on unseen signs **67.1% → 76.1%** |
-| Per-user threshold calibration | Continuous-signing WER **279.8% → 83.1%** |
+| Measure | Before | After | Change |
+|---|---|---|---|
+| 5-way 1-shot accuracy, 40 unseen signs | 44.1% | **52.7%** | Hold the last pose when hand tracking drops out |
+| 10-way 5-shot accuracy, 11 signs no checkpoint has seen | 67.1% | **76.1%** | Fine-tune with Soft-DTW on L2-normalized embeddings |
+| Matching time per query, 80 registered signs | 108 ms | **23 ms** | One DBA prototype per sign instead of one per recording |
+| Training epoch | 51 min | **67 s** | Batched GPU Soft-DTW loss |
 
-The full write-up, with figures and limitations, is in **[research/](research/README.md)**.
+Continuous signing is still open. Calibrating the rejection threshold per user cut word error rate on synthetic streams from 280% to 83%, but no stream is recognized exactly. The [research write-up](research/README.md) covers method, figures and limitations.
 
 ## How it works
 
