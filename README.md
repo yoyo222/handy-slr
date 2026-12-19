@@ -1,102 +1,108 @@
 # Handy
 
-Real-time sign language recognition from a webcam. Record a sign twice and it is recognized from then on, with no retraining.
+[![CI](https://github.com/yoyo222/handy-slr/actions/workflows/ci.yml/badge.svg)](https://github.com/yoyo222/handy-slr/actions/workflows/ci.yml)
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
+![TypeScript](https://img.shields.io/badge/client-React%20%2B%20TypeScript-3178c6.svg)
+
+**Real-time sign language recognition from a webcam, with signs you teach it yourself.** Record a sign twice and Handy recognizes it from then on, with no retraining.
 
 ![Handy recognizing a newly registered sign](docs/demo.gif)
 
-Most sign recognition models have a fixed vocabulary, so adding a word means collecting data and training again. Handy stores each sign as an embedding and matches input against it with dynamic time warping.
+Most sign recognition models have a fixed vocabulary, so adding a word means collecting data and training again. Handy instead embeds hand motion with a small CNN + TCN encoder and matches it against your own recordings with dynamic time warping. A new sign is just two more prototypes. Everything runs locally, and no GPU is needed.
 
-## Setup
+*Runner-up (AI Development) and Monster Lab Prize, App Koshien 2024.*
 
-Requires Node.js with Yarn, Python 3.11, and a webcam. `torch` 2.2.0 and `mediapipe` 0.10.9 have no wheels for Python 3.12 or newer.
+## Results
 
-Install, from the repository root:
+I evaluated the pipeline as a few-shot problem on WLASL, using classes the model never saw in training, and fixed it one measured change at a time:
 
-```bash
-# macOS / Linux
-yarn
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r server/requirements.txt
-```
-
-```powershell
-# Windows
-yarn
-py -3.11 -m venv .venv
-.venv\Scripts\activate
-pip install -r server/requirements.txt
-```
-
-Run, in two terminals:
-
-```bash
-source .venv/bin/activate     # Windows: .venv\Scripts\activate
-python server/server.py       # websocket server, :8765
-```
-
-```bash
-yarn start                    # web app, :3000
-```
-
-Open <http://localhost:3000> and create an account. Accounts live in `server/login/users.json`, created on first signup and untracked. The server binds to `127.0.0.1`.
-
-### Troubleshooting
-
-| Symptom | Cause |
+| Change | Effect |
 |---|---|
-| `command not found: python` or `pip` | The virtualenv is not active. Activate it first. |
-| `No module named 'bcrypt'` | Running the system Python instead of the virtualenv's. |
-| `Could not find a version that satisfies mediapipe==0.10.9` | The virtualenv is not on Python 3.11. |
-| `Errno 48 address already in use` | A server is already on :8765. `lsof -ti:8765 \| xargs kill` (Windows: `netstat -ano \| findstr :8765`). |
-| Anything breaks after moving or renaming the repository | `.venv` stores absolute paths. Delete it and reinstall. |
+| Pose hold for failed hand detections | 5-way 1-shot accuracy **44.1% → 52.7%** |
+| One DBA prototype per sign | **4.6× faster** matching at 80 signs |
+| Batched Soft-DTW training loss | **197× faster** than the per-pair loss |
+| L2-normalized embeddings + Soft-DTW fine-tuning | 10-way 5-shot on unseen signs **67.1% → 76.1%** |
+| Per-user threshold calibration | Continuous-signing WER **279.8% → 83.1%** |
 
-### First run
-
-The database starts empty. Open *Record*, click to start, sign after the 3 second countdown, then open your mouth to stop.
-
-Record **two classes with two recordings each** before expecting output. The rejection threshold is fitted from leave-one-out distances over your own recordings and needs at least four scores. Below that it falls back to a fixed 0.35 and recognition is unreliable. The server prints `[calibration] threshold = ...` whenever it recalculates.
-
-If the UI hangs on the loading screen, read the server terminal. That means an exception partway through the video stream, not a frontend fault.
+The full write-up, with figures and limitations, is in **[research/](research/README.md)**.
 
 ## How it works
 
-The browser sends a webcam frame every 50 ms over a websocket. MediaPipe extracts 42 hand keypoints per frame. Every 30 frames are encoded into a 256-dimensional embedding by a CNN+TCN network and matched against each registered sign with partial DTW, which tolerates differences in signing speed.
+```
+webcam ─► MediaPipe Hands ─► 42 landmarks/frame ─► CNN + TCN encoder ─► partial DTW vs. your prototypes ─► debounced subtitles
+  20 fps      (server)        pose hold on misses     30-frame windows      threshold fitted to your recordings
+```
 
-The rejection threshold is fitted per user from leave-one-out distances over their own recordings, and recalculated whenever a sign is added or deleted.
+- **Few-shot by design.** Signs are stored as embeddings and matched with partial DTW, which tolerates differences in signing speed.
+- **Calibrated rejection.** The no-match threshold is fitted from leave-one-out distances over your own recordings and refits whenever you add or delete a sign.
+- **Robust to tracking drops.** A lost hand keeps its last pose briefly instead of collapsing to a "ghost pose" at the origin.
+- **Hands-free recording.** Opening your mouth ends a recording, so you can register signs without touching the keyboard.
 
-Frames where MediaPipe finds no hand are not zero-filled. The last known pose is decayed forward, windows with no recoverable hand are dropped, and a per-frame presence mask is stored alongside the landmarks.
+Protocol, modules and data layout: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-Recognized signs pass a 3-buffer debounce before being shown, which suppresses single-window misfires.
+## Quickstart
 
-Protocol and component detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Requires Python 3.11 (the pinned `torch` and `mediapipe` have no 3.12 wheels), Node.js 20+ with Yarn, and a webcam.
 
-## Research
+```bash
+# server
+python3.11 -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -r server/requirements.txt
+python server/server.py              # ws://127.0.0.1:8765
 
-The matching pipeline is evaluated as a few-shot problem on WLASL, using a class-disjoint split so evaluation classes are never seen during training. The harness, benchmarks and results live in [`experiments/`](experiments/), documented in [experiments/README.md](experiments/README.md).
+# client, in a second terminal
+cd app
+yarn
+yarn start                           # http://localhost:3000
+```
 
-Paper and poster are in Japanese: [`research/WIP_paper_2026s.pdf`](research/WIP_paper_2026s.pdf), [`research/WIP_poster_2026s.pdf`](research/WIP_poster_2026s.pdf).
+Create an account, open **Record**, and register **two signs with two recordings each**. Calibration needs at least four leave-one-out scores; until then it uses a fixed 0.35 and recognition is unreliable. Then switch to **Translate** and sign.
+
+<details>
+<summary>Troubleshooting</summary>
+
+| Symptom | Cause |
+|---|---|
+| `No matching distribution found for mediapipe==0.10.9` | The virtualenv is not Python 3.11. |
+| `No module named 'bcrypt'` | The system Python is running instead of the virtualenv's. |
+| `address already in use` | A server is already on :8765. Stop it, or find it with `lsof -i :8765` (Windows: `netstat -ano \| findstr :8765`). |
+| Stuck on the loading screen | Check the server terminal for an exception. |
+| Errors after moving the repository | `.venv` stores absolute paths. Recreate it. |
+
+</details>
+
+## Development
+
+```bash
+pip install pytest ruff
+pytest                                # server unit tests
+ruff check server && ruff format --check server
+cd app && yarn typecheck && yarn format:check && yarn build
+```
+
+CI runs the same checks on every push.
 
 ## Repository layout
 
 ```
-src/            React frontend (TypeScript)
-server/         Websocket server: MediaPipe, embedding model, DTW matching
-experiments/    Evaluation harness, Soft-DTW, DBA, benchmarks
-train/          Original Colab training notebooks
-research/       Paper, poster, figure generation
+app/        React + TypeScript client
+server/     Websocket server; handy/ holds tracking, encoder, matching, calibration
+research/   WLASL evaluation: report, experiment code, results, figures
+docs/       Architecture notes and demo
 ```
+
+## Ongoing work
+
+The research shows that accuracy on isolated signs does not carry over to continuous signing, and why ([research/](research/README.md#what-does-not-work)). I am now working on recognition in continuous signing.
 
 ## Credits
 
-The application was co-developed: React frontend, websocket server, the original embedding model in `server/model/weights.h5`, and the notebooks in `train/`. Full attribution in [NOTICE](NOTICE).
-
-The research in `experiments/` and `research/` is mine, done at the Nakazawa-Ohkoshi Laboratory, Faculty of Policy Management, Keio University. It covers the evaluation harness, detection fallback, DBA prototype aggregation, batched Soft-DTW, the continuous-stream benchmark, and conformal threshold calibration.
-
-To cite, see [CITATION.cff](CITATION.cff).
+Handy was built by Yota Taue and Allen Lee ([@P0PCAT-012345](https://github.com/P0PCAT-012345)). The client and server were developed together. Allen trained the original embedding model that the app ships with. The research in `research/` and the 2026 refactor are by Yota Taue.
 
 ## License
 
-Code is Apache 2.0 ([LICENSE](LICENSE), attribution terms in [NOTICE](NOTICE)). Paper, poster and figures under `research/` are CC BY 4.0 ([LICENSE-docs](LICENSE-docs)). The notebooks in `train/` are excluded from both, see [train/README.md](train/README.md).
+Code: [Apache 2.0](LICENSE). Research text and figures: [CC BY 4.0](research/LICENSE). WLASL is not redistributed; get it from its [maintainers](https://dxli94.github.io/WLASL/). Favicon: [Flaticon](https://www.flaticon.com/free-icons/sign-language).
 
-WLASL is not redistributed here and must be obtained from its maintainers. The favicon is used under the [Flaticon Basic License](https://www.flaticon.com/free-icons/sign-language).
+To cite this work, use [CITATION.cff](CITATION.cff).

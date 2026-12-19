@@ -5,17 +5,15 @@ type: software
 authors:
   - family-names: Taue
     given-names: Yota
-    affiliation: "Nakazawa-Ohkoshi Laboratory, Faculty of Policy Management, Keio University"
 repository-code: "https://github.com/yoyo222/handy-slr"
 abstract: >-
-  Handy recognizes sign language in real time from MediaPipe hand landmarks,
-  embedding motion into a 256-dimensional metric space with a CNN+TCN encoder and
-  matching against stored prototypes with partial dynamic time warping. New signs
-  are registered from two recordings without retraining. This repository also
-  contains a class-disjoint few-shot evaluation of the method on WLASL, covering a
-  hand-detection fallback, DBA prototype aggregation, a batched Soft-DTW loss, a
-  continuous-stream benchmark, and conformal calibration of the rejection
-  threshold.
+  Handy recognizes sign language in real time from MediaPipe hand landmarks. A
+  CNN+TCN encoder embeds hand motion, and partial dynamic time warping matches it
+  against prototypes registered from as few as two recordings, with no retraining.
+  The repository includes a class-disjoint few-shot evaluation on WLASL covering a
+  detection fallback for missing hands, DBA prototype aggregation, a batched
+  Soft-DTW training loss, a continuous-signing benchmark and per-user calibration
+  of the rejection threshold.
 keywords:
   - sign language recognition
   - few-shot learning
@@ -23,4 +21,3 @@ keywords:
   - metric learning
   - MediaPipe
 license: Apache-2.0
-license-url: "https://www.apache.org/licenses/LICENSE-2.0"

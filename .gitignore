@@ -1,65 +1,35 @@
-# Dependencies
-/node_modules
-/.pnp
-.pnp.js
-
-# Production
-/build
-
-# Testing
-/coverage
-
-# Environment
-.env
-.env.local
-.env.development.local
-.env.test.local
-.env.production.local
-
-# Logs
+# Node
+node_modules/
+/app/build/
+/app/coverage/
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
-
-# OS
-.DS_Store
-Thumbs.db
+package-lock.json
 
 # Python
 __pycache__/
 *.py[cod]
-*.pyo
 .venv/
 venv/
-*.egg-info/
+.pytest_cache/
+.ruff_cache/
 
-# Server runtime. Recorded signs are video of the user, never commit them.
-/server/database
-/server/tmp
+# Runtime data: accounts and recorded signs (video of the user)
+/server/data/
 
-# Local account database, created on first signup. Never commit credentials.
-/server/login/users.json
-
-# Experiment data (code, results_*.json, history JSONs stay tracked)
-/experiments/*landmarks*/
-/experiments/checkpoints/*.h5
-/experiments/*.pkl
-/experiments/*.log
-
-# Datasets are fetched by the user, never redistributed (see experiments/README.md)
+# Research data and artifacts (WLASL is not redistributable)
 /data/
+/research/experiments/*landmarks*/
+/research/experiments/checkpoints/
+/research/experiments/*.pkl
+/research/experiments/*.log
 
-# Private research working files. These are deliberately NOT published:
-# RESEARCH.md is the personal results/backlog log, and research/overleaf/ is the
-# LaTeX source whose figures live only in Overleaf (it cannot build here).
-# Git does not back these up, so keep your own copies.
-/research/RESEARCH.md
-/research/overleaf/
-
-# npm lockfile. This project uses yarn; having both desyncs resolution.
-package-lock.json
-
-# IDE
+# Environment and editors
+.env
+.env.*
 .vscode/
 .idea/
 .claude/
+.DS_Store
+Thumbs.db

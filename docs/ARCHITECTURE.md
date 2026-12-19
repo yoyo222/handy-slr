@@ -1,161 +1,115 @@
 # Architecture
 
-A React frontend talks to a Python backend over a websocket. The backend owns
-MediaPipe, the embedding model, and the sign database; the frontend owns the
-camera and the UI. Nothing is sent to a third-party service, so everything runs
-locally.
+A React client talks to a Python server over a websocket. The client owns the camera and the UI. The server owns MediaPipe, the encoder and the sign database. Everything runs locally and binds to `127.0.0.1`, so nothing leaves the machine.
 
 ```
-React (:3000)  ←── websocket ──→  Python asyncio server (:8765)
-                                       │
-                                       ├── MediaPipe Hands / FaceMesh
-                                       ├── CNN + TCN embedding model (PyTorch)
-                                       └── prototype database (.npy + .webm)
+app/ (React, :3000)  ←── websocket ──→  server/ (asyncio, :8765)
+                                            ├── handy/landmarks.py    MediaPipe Hands + FaceMesh
+                                            ├── handy/encoder.py      CNN + TCN embedding (PyTorch)
+                                            ├── handy/matching.py     partial DTW
+                                            ├── handy/calibration.py  per-user threshold
+                                            ├── handy/decoder.py      debounced subtitles
+                                            └── handy/storage.py      sign database on disk
 ```
+
+## Server modules
+
+| Module | Role |
+|---|---|
+| `server.py` | Websocket entry point: authentication gate, dispatch, per-user session cache |
+| `auth.py` | Accounts (bcrypt hashes in `server/data/users.json`) and per-connection login state |
+| `handy/session.py` | `Session`: one per user, the handlers behind the protocol |
+| `handy/landmarks.py` | Frame decoding, hand tracking with pose hold, mouth-open detection |
+| `handy/encoder.py` | `TCNSignEmbedding` and `load_encoder` |
+| `handy/matching.py` | `partial_dtw` (numba) and `classify` |
+| `handy/calibration.py` | Leave-one-out threshold and blank-span trimming |
+| `handy/decoder.py` | `SubtitleDecoder`: chunk winners → debounced word line |
+| `handy/storage.py` | `SignStore`: load, add, delete, describe; validates every user-supplied name |
+
+The research code in `research/experiments/` imports `handy.matching` and `handy.encoder`, so the app and the evaluation share the same matching path.
 
 ## Websocket protocol
 
-Every message is JSON. Requests carry a function name and its arguments;
-responses echo the function name back so the frontend can route them.
+Every message is JSON. A request names a function and its arguments. A reply echoes the function name, so the client can route it.
 
 ```jsonc
 // request
-{ "function": "send_descriptions", "args": [], "kwargs": {} }
-// response
-{ "result": { "hello": "a greeting" }, "function": "send_descriptions" }
+{ "function": "update_description", "kwargs": { "folder": "hello", "description": "a greeting" } }
+// reply
+{ "result": null, "function": "update_description" }
+// failure
+{ "error": "Invalid name: '../x'", "function": "stop_recording" }
 ```
 
-The server dispatches on `function` against `Session.functions`. Names listed in
-`Session.async_functions` (`send_files`, `stop_recording`) are async generators
-and stream their result as a sequence of messages instead of one.
+| Function | Arguments | Result |
+|---|---|---|
+| `onOpen` | pushed by the server on connect | `true` if a remembered user was restored |
+| `login`, `signup` | `username`, `password`, `rememberMe` | `true` / `false` |
+| `logout` | | closes the connection |
+| `receive` | base64 JPEG frame | `{ hands: [left, right], sentence? }` |
+| `record` | base64 JPEG frame | `true` once the user opens their mouth |
+| `reset_data` | | clears buffers and the subtitle line |
+| `stop_recording` | `name`, `video_data` (base64 webm) | streams the saved video back as chunks |
+| `send_descriptions` | | `{ sign: description }` |
+| `send_files` | | the video count, then every video as chunks; `"NONE"` if empty |
+| `delete_files` | `folder`, `files` (timestamps) | |
+| `delete_folders` | `folders` | |
+| `update_description` | `folder`, `description` | |
 
-Errors come back as `{ "error": "..." }`: `Invalid JSON`, `Function not found`,
-`Invalid message format`, or `Not authenticated`.
+Until `login` or `signup` succeeds, only those two calls and `onOpen` are accepted. Anything else gets `Not authenticated`.
 
-## Sessions and authentication
+**Streaming.** Videos are too large for one message, so they are split into 256 KB base64 chunks `{ folder, filename, chunk }`. A `null` chunk marks the end of a file. On the client, `useSignLibrary` reassembles them and the loading screen stays up until every video has arrived.
 
-`server/server.py` gives every websocket connection its own `LoginSession`.
-Until a `login` or `signup` succeeds, only `login`, `signup` and `onOpen` are
-dispatched; anything else is refused with `Not authenticated`.
+**Client side.** `SocketProvider` (`app/src/socket.tsx`) owns the connection and reconnects every 5 s. It delivers each message to subscribers synchronously (`useServerMessage`) instead of through React state, so a burst of chunks is never merged into a single render.
 
-Accounts live in `server/login/users.json` as bcrypt hashes. The file is created
-on first signup and is gitignored. A credential database is runtime state, not
-source.
+## Sessions
 
-The expensive object is `Session` (`server/model/main.py`), which loads
-MediaPipe, the embedding model, and the user's sign database. It is cached per
-authenticated username in `sessionsList` and shared across that user's
-connections, because rebuilding it takes several seconds.
+A `Session` loads MediaPipe, the encoder and the user's signs, which takes a few seconds. Sessions are therefore cached per user and kept across reconnects; React StrictMode alone opens two connections in development. Because the server is single-user and local, "remember me" is a variable in process memory, not a token.
 
-> **A note on the session cache.** Sessions were originally keyed by client IP,
-> so every connection from localhost shared the key `127.0.0.1`. React
-> StrictMode opens two connections in development; whichever closed first
-> popped the shared session, and the survivor then raised `KeyError` on its
-> next message. Per-connection state now lives on the connection itself, and
-> cache entries are deliberately never evicted on disconnect.
+## Recognition
 
-The server pushes `onOpen` unprompted as its first message; the frontend never
-sends it. `result: true` means a remembered user was restored and the login
-screen is skipped. Because the server binds to `127.0.0.1` and is a single-user
-local application, "remember me" is process memory rather than a token.
+1. The client sends a webcam frame every 50 ms.
+2. `HandTracker` extracts 42 landmarks (two hands × 21) and whether each hand was detected. A lost hand keeps its last pose for 5 frames and is then reset. Zero-filling instead would create a "ghost pose" at the origin that matches anything.
+3. If both hands stay missing for more than 8 frames, the partial window is dropped.
+4. Every 30 frames are encoded into a `(30, 256)` embedding and matched against every stored prototype with partial DTW. The prototype may sit anywhere inside the window, which tolerates signing speed. A small penalty applies when the query and prototype differ in which hands are visible.
+5. Costs are reduced to three 10-frame chunks. A final no-match row holds the threshold.
+6. `SubtitleDecoder` emits a sign after it wins 3 consecutive chunks. The line keeps the last 15 words and clears after 8 windows without a new one.
+
+## Threshold calibration
+
+Each registered recording is scored against the other recordings of the same sign (leave-one-out). The threshold is the 0.8 quantile of those genuine scores. It needs at least four scores, i.e. two signs with two recordings each; below that it falls back to 0.35. The threshold is recomputed whenever a sign is added or deleted, and logged as `[calibration] threshold = ...`.
+
+The quantile is an operating point. At 0.5 half of all genuine signs are rejected by construction, which hurts signs with variable timing the most. On a 7-class self-recorded set, 0.5 / 0.8 / 0.9 recognized 3 / 5 / 6 of 8 signs. The research benchmark uses 0.5 because it also measures insertions.
+
+## Recording a sign
+
+1. After a 3-second countdown the client starts a `MediaRecorder` and streams frames to `record`. The server buffers landmarks only while recording, so the stored sign and its preview video cover the same frames.
+2. Opening the mouth (lip gap detected by FaceMesh) stops the recording.
+3. `stop_recording` trims leading and trailing frames with no hand, embeds the rest and saves it.
 
 ## Sign database
 
 ```
-server/database/
-├── sampleSet/          # optional, shared with every user
-│   └── hello/
-└── {username}/
-    └── hello/
-        ├── 20260730_125224.npy           # (T, 42, 3) landmarks
-        ├── 20260730_125224.presence.npy  # per-frame hand-detection mask
-        ├── 20260730_125224.webm          # preview video
+server/data/
+├── users.json
+└── signs/
+    ├── _shared/{sign}/          optional, loaded for every user
+    └── {user}/{sign}/
+        ├── 20260730_125224.npy            (T, 256) embedding
+        ├── 20260730_125224.presence.npy   (T, 2) detection mask
+        ├── 20260730_125224.webm           preview video
         └── description.txt
 ```
 
-One folder per sign class, holding one triple per recording. `Session` loads
-`sampleSet` and the user's own folder into an in-memory list of
-`(class_name, embeddings, npy_path, video_path)`.
+`server/data/` is gitignored: it holds credentials and video of whoever used the app. Sign and user names are validated before they become paths, so a name like `../x` is rejected.
 
-The directory is gitignored. Recordings are video of whoever used the app.
-
-## Recognition pipeline
-
-1. The frontend captures a webcam frame every 50 ms and sends it as base64 JPEG
-   via `recieve`.
-2. The backend extracts 42 hand keypoints (2 hands × 21) per frame and records
-   whether each hand was actually detected.
-3. Once 30 frames are buffered, they are encoded into a `(30, 256)` embedding.
-4. `classify()` (`server/model/classify.py`) runs `partial_DTW`, a numba-JIT
-   alignment that allows the query to match a subsequence of a prototype, against
-   every stored prototype.
-5. Matches above the calibrated threshold are rejected. Surviving matches pass a
-   3-buffer debounce before being emitted, which suppresses single-window
-   misfires.
-6. The frontend renders the last 15 recognized words as subtitles.
-
-### Detection failures
-
-MediaPipe frequently fails to locate a hand. Zero-filling those frames places a
-landmark at the origin, and that "ghost pose" aligns cheaply with anything,
-which corrupts matching. Instead the last known pose is decayed forward, windows
-with no recoverable hand are discarded, and a per-frame presence mask is stored
-alongside the landmarks so downstream code can tell absence from a real pose.
-
-### Threshold calibration
-
-`server/model/calibrate.py` sets the no-match threshold from the user's own
-data rather than a constant. It computes leave-one-out distances, scoring each
-recording against the prototypes built from that class's *other* recordings,
-and takes a quantile of that distribution (`QUANTILE = 0.8`).
-
-The quantile is an operating point, not an accuracy figure. At 0.5 the
-threshold sits at the median of genuine scores, so roughly half of real signs
-are rejected by construction, which hits movement signs hardest because their
-timing varies more between takes. Measured on a 7-class self-recorded set:
-0.5 recognized 3 of 8, 0.8 recognized 5 of 8, 0.9 recognized 6 of 8. Raise it
-toward 1.0 for recall, lower it for precision.
-
-Calibration needs at least four leave-one-out scores, which means at least two
-classes holding two or more recordings each. Below that it falls back to
-`FALLBACK_THRESHOLD = 0.35`. Registering or deleting a sign triggers a
-recalculation; the chosen value is printed as `[calibration] threshold = ...` at
-startup and on every change.
-
-A fixed threshold does not work here, because the right value depends on which
-prototype strategy is in use. The app's original hardcoded 0.9 never fired once
-in benchmarking.
-
-## Recording a sign
-
-1. The user starts recording in the *Record* view and signs after a 3-second
-   countdown.
-2. Frames stream to `record`. The backend watches for an open mouth via
-   MediaPipe FaceMesh (`mouth_open`) and stops automatically.
-3. `stop_recording` receives the base64 video blob, trims leading and trailing
-   frames with no hand present, saves the `.npy`/`.presence.npy`/`.webm` triple,
-   recalculates the threshold, and streams the video back to the client.
-
-## Video streaming
-
-Videos are too large for one websocket message, so `send_files` and
-`stop_recording` split base64 payloads into 256 KB chunks. A `null` chunk marks
-end-of-file. The client reassembles them in `VideoChunkProcessor` (`src/App/App.tsx`).
-
-Startup order is `send_descriptions` → `send_files` → `setIsReady(true)`; the
-loading screen stays up until every video has arrived.
-
-## Frontend
+## Client
 
 | Path | Role |
 |---|---|
-| `src/App/App.tsx` | Root. Websocket lifecycle (reconnects every 5 s), auth state, video reassembly, view switching |
-| `src/Login/Auth.tsx` | Login and signup form |
-| `src/Record/Record.tsx` | Recording UI, countdown, hand-detection badge |
-| `src/Saved/FileViewer.tsx` | Browse and delete recorded signs |
-| `src/Settings/Settings.tsx` | Theme and language |
-| `src/components/Sidebar.tsx` | Navigation between dashboard, record, saved, settings |
-| `src/contexts/` | `ThemeContext`, `LanguageContext` (i18n via `src/translation.ts`) |
-
-Views are selected by a `currentComponent` string in `App.tsx` rather than a
-router.
+| `app/src/App.tsx` | Providers, auth gate, view switching |
+| `app/src/socket.tsx` | Connection, protocol types, `useSocket`, `useServerMessage` |
+| `app/src/hooks/` | `useSignLibrary` (video reassembly), `useFrameStream` (webcam capture), `useTutorialHint` |
+| `app/src/pages/` | `Translate`, `Record`, `Saved`, `Settings`, `Auth` |
+| `app/src/components/` | Sidebar, loading screen, modal, camera overlays |
+| `app/src/contexts/` | Theme and language (English / Japanese, strings in `translation.ts`) |

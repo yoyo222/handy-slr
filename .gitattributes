@@ -1,13 +1,11 @@
-# Normalise line endings for text, leave binaries alone.
-* text=auto
+* text=auto eol=lf
 
 *.png binary
-*.jpg binary
 *.gif binary
 *.pdf binary
 *.webm binary
 *.npy binary
+*.pt binary
 *.h5 binary
-*.ipynb binary
 
-yarn.lock linguist-generated=true
+app/yarn.lock linguist-generated=true
