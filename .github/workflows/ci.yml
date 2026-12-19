@@ -18,7 +18,7 @@ jobs:
       - name: Install
         run: |
           pip install torch==2.2.0 --index-url https://download.pytorch.org/whl/cpu
-          pip install -r server/requirements.txt pytest ruff
+          pip install -r server/requirements.txt pytest ruff==0.17.8
       - name: Lint
         run: ruff check server && ruff format --check server
       - name: Test

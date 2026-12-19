@@ -28,6 +28,8 @@ python research/experiments/preprocess_wlasl.py \
 
 `data/` and the landmark folders are gitignored.
 
+The reported results used landmarks extracted with MediaPipe 0.10.9, which has since been removed from PyPI. The server now pins 0.10.21. On the demo video, the two versions detect the same hands in 158 of 159 frames, and their landmarks differ by 0.0006 of the image size on average. Re-extracted landmarks may still shift results slightly.
+
 ## Two things to know before comparing numbers
 
 - **`v1` vs `v2` landmarks.** `v1` zero-fills frames with no detected hand. `v2` holds the last pose and is the default. Use `v1` only to show the size of that bug.

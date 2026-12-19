@@ -42,7 +42,7 @@ Protocol, modules and data layout: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quickstart
 
-Requires Python 3.11 (the pinned `torch` and `mediapipe` have no 3.12 wheels), Node.js 20+ with Yarn, and a webcam.
+Requires Python 3.11 (the version the pinned dependencies are tested with), Node.js 20+ with Yarn, and a webcam.
 
 ```bash
 # server
@@ -64,7 +64,7 @@ Create an account, open **Record**, and register **two signs with two recordings
 
 | Symptom | Cause |
 |---|---|
-| `No matching distribution found for mediapipe==0.10.9` | The virtualenv is not Python 3.11. |
+| `No matching distribution found` for `torch` or `mediapipe` | The virtualenv is not Python 3.11. |
 | `No module named 'bcrypt'` | The system Python is running instead of the virtualenv's. |
 | `address already in use` | A server is already on :8765. Stop it, or find it with `lsof -i :8765` (Windows: `netstat -ano \| findstr :8765`). |
 | Stuck on the loading screen | Check the server terminal for an exception. |
@@ -75,7 +75,7 @@ Create an account, open **Record**, and register **two signs with two recordings
 ## Development
 
 ```bash
-pip install pytest ruff
+pip install pytest ruff==0.17.8
 pytest                                # server unit tests
 ruff check server && ruff format --check server
 cd app && yarn typecheck && yarn format:check && yarn build
