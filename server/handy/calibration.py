@@ -17,9 +17,7 @@ from .matching import partial_dtw, presence_penalty, visibility
 FALLBACK_THRESHOLD = 0.35
 MIN_SCORES = 4
 
-# Operating point on the genuine-score distribution. At 0.5 half of all real
-# signs are rejected by construction; on a 7-class self-recorded set,
-# 0.5 / 0.8 / 0.9 recognized 3 / 5 / 6 of 8 signs. Higher favours recall.
+# Operating point on the genuine-score distribution. Higher favours recall.
 QUANTILE = 0.8
 
 

@@ -26,8 +26,6 @@ app/ (React, :3000)  ←── websocket ──→  server/ (asyncio, :8765)
 | `handy/decoder.py` | `SubtitleDecoder`: chunk winners → debounced word line |
 | `handy/storage.py` | `SignStore`: load, add, delete, describe; validates every user-supplied name |
 
-The research code in `research/experiments/` imports `handy.matching` and `handy.encoder`, so the app and the evaluation share the same matching path.
-
 ## Websocket protocol
 
 Every message is JSON. A request names a function and its arguments. A reply echoes the function name, so the client can route it.
@@ -79,7 +77,7 @@ A `Session` loads MediaPipe, the encoder and the user's signs, which takes a few
 
 Each registered recording is scored against the other recordings of the same sign (leave-one-out). The threshold is the 0.8 quantile of those genuine scores. It needs at least four scores, i.e. two signs with two recordings each; below that it falls back to 0.35. The threshold is recomputed whenever a sign is added or deleted, and logged as `[calibration] threshold = ...`.
 
-The quantile is an operating point. At 0.5 half of all genuine signs are rejected by construction, which hurts signs with variable timing the most. On a 7-class self-recorded set, 0.5 / 0.8 / 0.9 recognized 3 / 5 / 6 of 8 signs. The research benchmark uses 0.5 because it also measures insertions.
+The quantile is an operating point: a higher value accepts more genuine signs but also lets more wrong matches through.
 
 ## Recording a sign
 

@@ -1,6 +1,6 @@
 cff-version: 1.2.0
-title: "Handy: real-time few-shot sign language recognition"
-message: "If you use this software or its results, please cite it as below."
+title: "Handy: real-time sign language recognition with user-defined signs"
+message: "If you use this software, please cite it as below."
 type: software
 authors:
   - family-names: Taue
@@ -9,11 +9,8 @@ repository-code: "https://github.com/yoyo222/handy-slr"
 abstract: >-
   Handy recognizes sign language in real time from MediaPipe hand landmarks. A
   CNN+TCN encoder embeds hand motion, and partial dynamic time warping matches it
-  against prototypes registered from as few as two recordings, with no retraining.
-  The repository includes a class-disjoint few-shot evaluation on WLASL covering a
-  detection fallback for missing hands, DBA prototype aggregation, a batched
-  Soft-DTW training loss, a continuous-signing benchmark and per-user calibration
-  of the rejection threshold.
+  against signs the user has registered from as few as two recordings, with no
+  retraining. It consists of a React client and a local Python server.
 keywords:
   - sign language recognition
   - few-shot learning

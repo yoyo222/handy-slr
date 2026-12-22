@@ -18,12 +18,8 @@ venv/
 # Runtime data: accounts and recorded signs (video of the user)
 /server/data/
 
-# Research data and artifacts (WLASL is not redistributable)
+# Local datasets
 /data/
-/research/experiments/*landmarks*/
-/research/experiments/checkpoints/
-/research/experiments/*.pkl
-/research/experiments/*.log
 
 # Environment and editors
 .env

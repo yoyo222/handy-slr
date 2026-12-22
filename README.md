@@ -5,38 +5,31 @@
 ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
 ![TypeScript](https://img.shields.io/badge/client-React%20%2B%20TypeScript-3178c6.svg)
 
-**Real-time sign language recognition from a webcam, with signs you teach it yourself.** Record a sign twice and Handy recognizes it from then on, with no retraining.
+**Sign language subtitles from your webcam, with signs you teach it yourself.** Record a sign twice and Handy recognizes it from then on.
 
-![Handy recognizing a newly registered sign](docs/demo.gif)
+![Registering a new sign in Handy, then recognizing it live](docs/demo.gif)
 
-Most sign recognition models have a fixed vocabulary, so adding a word means collecting data and training again. Handy instead embeds hand motion with a small CNN + TCN encoder and matches it against your own recordings with dynamic time warping. A new sign is just two more prototypes. Everything runs locally, and no GPU is needed.
+Most sign recognition apps come with a fixed vocabulary. Handy lets you build your own: the signs you use, the way you sign them. It runs entirely on your computer, so your video is never uploaded, and it doesn't need a GPU.
 
 *Runner-up (AI Development) and Monster Lab Prize, App Koshien 2024.*
 
-## Results
+## Features
 
-Measured on WLASL signs held out from training (class-disjoint split), as top-1 accuracy over 1,000 episodes. Chance is 20% for 5-way and 10% for 10-way.
-
-| Measure | Before | After | Change |
-|---|---|---|---|
-| 5-way 1-shot accuracy, 40 unseen signs | 44.1% | **52.7%** | Hold the last pose when hand tracking drops out |
-| 10-way 5-shot accuracy, 11 signs no checkpoint has seen | 67.1% | **76.1%** | Fine-tune with Soft-DTW on L2-normalized embeddings |
-| Matching time per query, 80 registered signs | 108 ms | **23 ms** | One DBA prototype per sign instead of one per recording |
-| Training epoch | 51 min | **67 s** | Batched GPU Soft-DTW loss |
-
-Continuous signing is still open. Calibrating the rejection threshold per user cut word error rate on synthetic streams from 280% to 83%, but no stream is recognized exactly. The [research write-up](research/README.md) covers method, figures and limitations.
+- **Live subtitles.** Sign to the camera and the words appear under your video. Copy them as text with one click.
+- **Your own signs.** Add a word by recording it twice. There is nothing to retrain.
+- **Hands-free recording.** Open your mouth to end a recording, so your hands stay free for the sign.
+- **Sign library.** Watch, search, describe and delete the signs you have saved.
+- **Adapts to you.** Handy sets how strict its matching is from your own recordings, and updates it whenever your library changes.
+- **English and Japanese**, in light and dark mode, with a separate account for each user.
 
 ## How it works
 
 ```
-webcam ─► MediaPipe Hands ─► 42 landmarks/frame ─► CNN + TCN encoder ─► partial DTW vs. your prototypes ─► debounced subtitles
-  20 fps      (server)        pose hold on misses     30-frame windows      threshold fitted to your recordings
+webcam ─► hand tracking ─► motion encoder ─► match against your signs ─► subtitles
+            MediaPipe         PyTorch          dynamic time warping
 ```
 
-- **Few-shot by design.** Signs are stored as embeddings and matched with partial DTW, which tolerates differences in signing speed.
-- **Calibrated rejection.** The no-match threshold is fitted from leave-one-out distances over your own recordings and refits whenever you add or delete a sign.
-- **Robust to tracking drops.** A lost hand keeps its last pose briefly instead of collapsing to a "ghost pose" at the origin.
-- **Hands-free recording.** Opening your mouth ends a recording, so you can register signs without touching the keyboard.
+The React client streams webcam frames to a local Python server. The server tracks both hands, turns their motion into a compact embedding, and compares it with the signs you recorded. Dynamic time warping lets a sign match even when you make it faster or slower than in the recording.
 
 Protocol, modules and data layout: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -57,7 +50,7 @@ yarn
 yarn start                           # http://localhost:3000
 ```
 
-Create an account, open **Record**, and register **two signs with two recordings each**. Calibration needs at least four leave-one-out scores; until then it uses a fixed 0.35 and recognition is unreliable. Then switch to **Translate** and sign.
+Create an account, open **Record**, and register **two signs with two recordings each**. Handy needs that many to adjust to you, and recognition is unreliable before then. Then switch to **Translate** and sign.
 
 <details>
 <summary>Troubleshooting</summary>
@@ -71,6 +64,14 @@ Create an account, open **Record**, and register **two signs with two recordings
 | Errors after moving the repository | `.venv` stores absolute paths. Recreate it. |
 
 </details>
+
+## Use it in video calls
+
+Handy can appear in Zoom, Google Meet or Teams through the virtual camera in [OBS Studio](https://obsproject.com/):
+
+1. Open Handy in its own browser window and start **Translate**.
+2. In OBS, add a **Window Capture** of that window and crop it to the video and subtitles.
+3. Click **Start Virtual Camera**, then choose **OBS Virtual Camera** as your camera in the call.
 
 ## Development
 
@@ -88,20 +89,15 @@ CI runs the same checks on every push.
 ```
 app/        React + TypeScript client
 server/     Websocket server; handy/ holds tracking, encoder, matching, calibration
-research/   WLASL evaluation: report, experiment code, results, figures
 docs/       Architecture notes and demo
 ```
 
-## Ongoing work
-
-The research shows that accuracy on isolated signs does not carry over to continuous signing, and why ([research/](research/README.md#what-does-not-work)). I am now working on recognition in continuous signing.
-
 ## Credits
 
-Handy was built by Yota Taue and Allen Lee ([@P0PCAT-012345](https://github.com/P0PCAT-012345)). The client and server were developed together. Allen trained the original embedding model that the app ships with. The research in `research/` and the 2026 refactor are by Yota Taue.
+Handy was built by Yota Taue and Allen Lee ([@P0PCAT-012345](https://github.com/P0PCAT-012345)). The client and server were developed together. Allen trained the embedding model that the app ships with. The 2026 refactor is by Yota Taue.
 
 ## License
 
-Code: [Apache 2.0](LICENSE). Research text and figures: [CC BY 4.0](research/LICENSE). WLASL is not redistributed; get it from its [maintainers](https://dxli94.github.io/WLASL/). Favicon: [Flaticon](https://www.flaticon.com/free-icons/sign-language).
+[Apache 2.0](LICENSE). Favicon: [Flaticon](https://www.flaticon.com/free-icons/sign-language).
 
 To cite this work, use [CITATION.cff](CITATION.cff).
