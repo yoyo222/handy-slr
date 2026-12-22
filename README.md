@@ -17,7 +17,7 @@ The React app sends webcam frames to a Python server on your computer. The serve
 
 Everything runs locally: no video is uploaded, and you don't need a GPU. To end a recording you just open your mouth, so your hands stay free for the sign.
 
-Allen trained the original model. I built the streaming between the browser and server, and the matching, and I've kept working on the app since. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+The model uses meta-learning: instead of memorizing a fixed set of words, it learns how to compare signs, so two recordings are enough for a new one. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Try it
 
