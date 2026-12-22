@@ -5,52 +5,38 @@
 ![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)
 ![TypeScript](https://img.shields.io/badge/client-React%20%2B%20TypeScript-3178c6.svg)
 
-**Sign language subtitles from your webcam, with signs you teach it yourself.** Record a sign twice and Handy recognizes it from then on.
+A web app that turns signs into subtitles from your webcam. You teach it a sign by recording it twice, and it recognizes that sign from then on.
 
-![Registering a new sign in Handy, then recognizing it live](docs/demo.gif)
+![Teaching Handy a new sign, then using it live](docs/demo.gif)
 
-Most sign recognition apps come with a fixed vocabulary. Handy lets you build your own: the signs you use, the way you sign them. It runs entirely on your computer, so your video is never uploaded, and it doesn't need a GPU.
-
-*Runner-up (AI Development) and Monster Lab Prize, App Koshien 2024.*
-
-## Features
-
-- **Live subtitles.** Sign to the camera and the words appear under your video. Copy them as text with one click.
-- **Your own signs.** Add a word by recording it twice. There is nothing to retrain.
-- **Hands-free recording.** Open your mouth to end a recording, so your hands stay free for the sign.
-- **Sign library.** Watch, search, describe and delete the signs you have saved.
-- **Adapts to you.** Handy sets how strict its matching is from your own recordings, and updates it whenever your library changes.
-- **English and Japanese**, in light and dark mode, with a separate account for each user.
+I built Handy with [Allen Lee](https://github.com/P0PCAT-012345) for App Koshien 2024, where we were runner-up in AI development and won the Monster Lab Prize. Most sign recognition apps only know a fixed list of words. With Handy, you add your own.
 
 ## How it works
 
-```
-webcam ─► hand tracking ─► motion encoder ─► match against your signs ─► subtitles
-            MediaPipe         PyTorch          dynamic time warping
-```
+The React app sends webcam frames to a Python server on your computer. The server finds your hands with MediaPipe, turns their motion into feature vectors with a small PyTorch model, and compares those with your recordings using dynamic time warping. That's why a new sign needs no retraining, and why you can sign faster or slower than you recorded.
 
-The React client streams webcam frames to a local Python server. The server tracks both hands, turns their motion into a compact embedding, and compares it with the signs you recorded. Dynamic time warping lets a sign match even when you make it faster or slower than in the recording.
+Everything runs locally: no video is uploaded, and you don't need a GPU. To end a recording you just open your mouth, so your hands stay free for the sign.
 
-Protocol, modules and data layout: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Allen trained the original model. I built the streaming between the browser and server, and the matching, and I've kept working on the app since. The details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Quickstart
+## Try it
 
-Requires Python 3.11 (the version the pinned dependencies are tested with), Node.js 20+ with Yarn, and a webcam.
+You need Python 3.11, Node.js 20+ with Yarn, and a webcam.
 
 ```bash
 # server
 python3.11 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r server/requirements.txt
-python server/server.py              # ws://127.0.0.1:8765
+python server/server.py
 
-# client, in a second terminal
+# app, in a second terminal
 cd app
 yarn
 yarn start                           # http://localhost:3000
 ```
 
-Create an account, open **Record**, and register **two signs with two recordings each**. Handy needs that many to adjust to you, and recognition is unreliable before then. Then switch to **Translate** and sign.
+Create an account, open **Record**, and record at least two signs, twice each. Then switch to **Translate** and start signing.
 
 <details>
 <summary>Troubleshooting</summary>
@@ -65,39 +51,10 @@ Create an account, open **Record**, and register **two signs with two recordings
 
 </details>
 
-## Use it in video calls
+## In video calls
 
-Handy can appear in Zoom, Google Meet or Teams through the virtual camera in [OBS Studio](https://obsproject.com/):
-
-1. Open Handy in its own browser window and start **Translate**.
-2. In OBS, add a **Window Capture** of that window and crop it to the video and subtitles.
-3. Click **Start Virtual Camera**, then choose **OBS Virtual Camera** as your camera in the call.
-
-## Development
-
-```bash
-pip install pytest ruff==0.17.8
-pytest                                # server unit tests
-ruff check server && ruff format --check server
-cd app && yarn typecheck && yarn format:check && yarn build
-```
-
-CI runs the same checks on every push.
-
-## Repository layout
-
-```
-app/        React + TypeScript client
-server/     Websocket server; handy/ holds tracking, encoder, matching, calibration
-docs/       Architecture notes and demo
-```
-
-## Credits
-
-Handy was built by Yota Taue and Allen Lee ([@P0PCAT-012345](https://github.com/P0PCAT-012345)). The client and server were developed together. Allen trained the embedding model that the app ships with. The 2026 refactor is by Yota Taue.
+You can use Handy in Zoom, Google Meet or Teams through [OBS Studio](https://obsproject.com/): capture the Handy window, click **Start Virtual Camera**, and pick **OBS Virtual Camera** in the call.
 
 ## License
 
-[Apache 2.0](LICENSE). Favicon: [Flaticon](https://www.flaticon.com/free-icons/sign-language).
-
-To cite this work, use [CITATION.cff](CITATION.cff).
+[Apache 2.0](LICENSE). Favicon from [Flaticon](https://www.flaticon.com/free-icons/sign-language).
